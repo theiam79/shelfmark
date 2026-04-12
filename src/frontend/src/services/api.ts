@@ -905,6 +905,15 @@ export const getBookloreOptions = async (): Promise<BookloreOptions> => {
   return fetchJSON<BookloreOptions>(`${API_BASE}/admin/booklore-options`);
 };
 
+export interface AudiobookshelfOptions {
+  libraries: BookloreOption[];
+  folders: BookloreOption[];
+}
+
+export const getAudiobookshelfOptions = async (): Promise<AudiobookshelfOptions> => {
+  return fetchJSON<AudiobookshelfOptions>(`${API_BASE}/admin/audiobookshelf-options`);
+};
+
 export interface DeliveryPreferencesResponse {
   tab: string;
   keys: string[];

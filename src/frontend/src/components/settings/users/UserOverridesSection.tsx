@@ -23,6 +23,11 @@ const modeOptions = [
   { value: 'booklore', label: 'Grimmory (API)' },
 ];
 
+const audiobookModeOptions = [
+  { value: 'folder', label: 'Folder' },
+  { value: 'audiobookshelf', label: 'Audiobookshelf (API)' },
+];
+
 const fallbackOutputModeField: SelectFieldConfig = {
   type: 'SelectField',
   key: 'BOOKS_OUTPUT_MODE',
@@ -47,6 +52,34 @@ const fallbackDestinationAudiobookField: TextFieldConfig = {
   label: 'Destination',
   description: 'Directory for this user\'s audiobook downloads.',
   value: '',
+};
+
+const fallbackAudiobooksOutputModeField: SelectFieldConfig = {
+  type: 'SelectField',
+  key: 'AUDIOBOOKS_OUTPUT_MODE',
+  label: 'Output Mode',
+  description: 'Choose where completed audiobook files are sent.',
+  value: 'folder',
+  options: audiobookModeOptions,
+};
+
+const fallbackAudiobookshelfLibraryField: SelectFieldConfig = {
+  type: 'SelectField',
+  key: 'AUDIOBOOKSHELF_LIBRARY_ID',
+  label: 'Library',
+  description: 'Audiobookshelf library to upload into.',
+  value: '',
+  options: [],
+};
+
+const fallbackAudiobookshelfFolderField: SelectFieldConfig = {
+  type: 'SelectField',
+  key: 'AUDIOBOOKSHELF_FOLDER_ID',
+  label: 'Folder',
+  description: 'Audiobookshelf library folder for uploads.',
+  value: '',
+  options: [],
+  filterByField: 'AUDIOBOOKSHELF_LIBRARY_ID',
 };
 
 const fallbackBookloreLibraryField: SelectFieldConfig = {
@@ -100,6 +133,14 @@ function normalizeMode(value: unknown): 'folder' | 'booklore' | 'email' {
   return 'folder';
 }
 
+function normalizeAudiobookMode(value: unknown): 'folder' | 'audiobookshelf' {
+  const mode = String(value || '').trim().toLowerCase();
+  if (mode === 'audiobookshelf') {
+    return mode;
+  }
+  return 'folder';
+}
+
 function toStringValue(value: unknown): string {
   if (value === undefined || value === null) return '';
   return String(value);
@@ -123,7 +164,7 @@ const audiobooksHeading: HeadingFieldConfig = {
   type: 'HeadingField',
   key: 'delivery_preferences_audiobooks_heading',
   title: 'Audiobooks',
-  description: 'Audiobooks always use folder output. Use Reset to inherit the global audiobook destination.',
+  description: 'Output mode and destination behavior for audiobooks.',
 };
 
 const BOOK_PREFERENCE_KEYS: DeliverySettingKey[] = [
@@ -134,7 +175,12 @@ const BOOK_PREFERENCE_KEYS: DeliverySettingKey[] = [
   'EMAIL_RECIPIENT',
 ];
 
-const AUDIOBOOK_PREFERENCE_KEYS: DeliverySettingKey[] = ['DESTINATION_AUDIOBOOK'];
+const AUDIOBOOK_PREFERENCE_KEYS: DeliverySettingKey[] = [
+  'AUDIOBOOKS_OUTPUT_MODE',
+  'DESTINATION_AUDIOBOOK',
+  'AUDIOBOOKSHELF_LIBRARY_ID',
+  'AUDIOBOOKSHELF_FOLDER_ID',
+];
 
 export const UserOverridesSection = ({
   deliveryPreferences,
@@ -149,6 +195,9 @@ export const UserOverridesSection = ({
   const outputModeField = getFieldByKey<SelectFieldConfig>(fields, 'BOOKS_OUTPUT_MODE', fallbackOutputModeField);
   const destinationField = getFieldByKey<TextFieldConfig>(fields, 'DESTINATION', fallbackDestinationField);
   const destinationAudiobookField = getFieldByKey<TextFieldConfig>(fields, 'DESTINATION_AUDIOBOOK', fallbackDestinationAudiobookField);
+  const audiobooksOutputModeField = getFieldByKey<SelectFieldConfig>(fields, 'AUDIOBOOKS_OUTPUT_MODE', fallbackAudiobooksOutputModeField);
+  const audiobookshelfLibraryField = getFieldByKey<SelectFieldConfig>(fields, 'AUDIOBOOKSHELF_LIBRARY_ID', fallbackAudiobookshelfLibraryField);
+  const audiobookshelfFolderField = getFieldByKey<SelectFieldConfig>(fields, 'AUDIOBOOKSHELF_FOLDER_ID', fallbackAudiobookshelfFolderField);
   const bookloreLibraryField = getFieldByKey<SelectFieldConfig>(fields, 'BOOKLORE_LIBRARY_ID', fallbackBookloreLibraryField);
   const booklorePathField = getFieldByKey<SelectFieldConfig>(fields, 'BOOKLORE_PATH_ID', fallbackBooklorePathField);
   const emailRecipientFieldSource = getFieldByKey<TextFieldConfig>(fields, 'EMAIL_RECIPIENT', fallbackEmailRecipientField);
@@ -215,6 +264,8 @@ export const UserOverridesSection = ({
 
   const outputModeValue = readValue('BOOKS_OUTPUT_MODE', 'folder');
   const effectiveOutputMode = normalizeMode(outputModeValue);
+  const audiobooksOutputModeValue = readValue('AUDIOBOOKS_OUTPUT_MODE', 'folder');
+  const effectiveAudiobooksOutputMode = normalizeAudiobookMode(audiobooksOutputModeValue);
 
   const browserDownloadContentTypes = isBrowserDownloadOverridden
     ? browserDownloadUserValue
@@ -224,6 +275,8 @@ export const UserOverridesSection = ({
   const libraryValue = readValue('BOOKLORE_LIBRARY_ID');
   const pathValue = readValue('BOOKLORE_PATH_ID');
   const emailRecipientValue = readValue('EMAIL_RECIPIENT');
+  const absLibraryValue = readValue('AUDIOBOOKSHELF_LIBRARY_ID');
+  const absFolderValue = readValue('AUDIOBOOKSHELF_FOLDER_ID');
 
   const availableBookPreferenceKeys = BOOK_PREFERENCE_KEYS.filter((key) => preferenceKeys.includes(String(key)));
   const availableAudiobookPreferenceKeys = AUDIOBOOK_PREFERENCE_KEYS.filter((key) => preferenceKeys.includes(String(key)));
@@ -235,6 +288,9 @@ export const UserOverridesSection = ({
   const canOverrideBrowserDownload = isUserOverridable('DOWNLOAD_TO_BROWSER_CONTENT_TYPES');
   const canOverrideDestination = isUserOverridable('DESTINATION');
   const canOverrideAudiobookDestination = isUserOverridable('DESTINATION_AUDIOBOOK');
+  const canOverrideAudiobooksOutputMode = isUserOverridable('AUDIOBOOKS_OUTPUT_MODE');
+  const canOverrideAudiobookshelfLibrary = isUserOverridable('AUDIOBOOKSHELF_LIBRARY_ID');
+  const canOverrideAudiobookshelfFolder = isUserOverridable('AUDIOBOOKSHELF_FOLDER_ID');
   const canOverrideBookloreLibrary = isUserOverridable('BOOKLORE_LIBRARY_ID');
   const canOverrideBooklorePath = isUserOverridable('BOOKLORE_PATH_ID');
   const canOverrideEmailRecipient = isUserOverridable('EMAIL_RECIPIENT');
@@ -385,27 +441,100 @@ export const UserOverridesSection = ({
         </FieldWrapper>
       )}
 
-      {canOverrideAudiobookDestination && (
+      {(canOverrideAudiobooksOutputMode || canOverrideAudiobookDestination || canOverrideAudiobookshelfLibrary) && (
         <>
           <HeadingField field={audiobooksHeading} />
-          <FieldWrapper
-            field={destinationAudiobookField}
-            resetAction={
-              hasAudiobookDeliveryOverride
-                ? {
-                    disabled: Boolean(destinationAudiobookField.fromEnv),
+
+          {canOverrideAudiobooksOutputMode && (
+            <FieldWrapper
+              field={audiobooksOutputModeField}
+              resetAction={
+                hasAudiobookDeliveryOverride ? (
+                  {
+                    label: 'Reset all',
                     onClick: () => resetKeys(availableAudiobookPreferenceKeys),
                   }
-                : undefined
-            }
-          >
-          <TextField
-            field={destinationAudiobookField}
-            value={destinationAudiobookValue}
-            onChange={(value) => setUserSettings((prev) => ({ ...prev, DESTINATION_AUDIOBOOK: value }))}
-            disabled={Boolean(destinationAudiobookField.fromEnv)}
-          />
-          </FieldWrapper>
+                ) : undefined
+              }
+            >
+              <SelectField
+                field={audiobooksOutputModeField}
+                value={audiobooksOutputModeValue}
+                onChange={(value) => setUserSettings((prev) => ({ ...prev, AUDIOBOOKS_OUTPUT_MODE: value }))}
+                disabled={Boolean(audiobooksOutputModeField.fromEnv)}
+              />
+            </FieldWrapper>
+          )}
+
+          {effectiveAudiobooksOutputMode === 'folder' && canOverrideAudiobookDestination && (
+            <FieldWrapper
+              field={destinationAudiobookField}
+              resetAction={
+                isOverridden('DESTINATION_AUDIOBOOK')
+                  ? {
+                      disabled: Boolean(destinationAudiobookField.fromEnv),
+                      onClick: () => resetKeys(['DESTINATION_AUDIOBOOK']),
+                    }
+                  : undefined
+              }
+            >
+              <TextField
+                field={destinationAudiobookField}
+                value={destinationAudiobookValue}
+                onChange={(value) => setUserSettings((prev) => ({ ...prev, DESTINATION_AUDIOBOOK: value }))}
+                disabled={Boolean(destinationAudiobookField.fromEnv)}
+              />
+            </FieldWrapper>
+          )}
+
+          {effectiveAudiobooksOutputMode === 'audiobookshelf' && canOverrideAudiobookshelfLibrary && (
+            <FieldWrapper
+              field={audiobookshelfLibraryField}
+              resetAction={
+                isOverridden('AUDIOBOOKSHELF_LIBRARY_ID')
+                  ? {
+                      disabled: Boolean(audiobookshelfLibraryField.fromEnv),
+                      onClick: () => resetKeys(['AUDIOBOOKSHELF_LIBRARY_ID']),
+                    }
+                  : undefined
+              }
+            >
+              <SelectField
+                field={audiobookshelfLibraryField}
+                value={absLibraryValue}
+                onChange={(value) => {
+                  setUserSettings((prev) => ({
+                    ...prev,
+                    AUDIOBOOKSHELF_LIBRARY_ID: value,
+                    AUDIOBOOKSHELF_FOLDER_ID: '',
+                  }));
+                }}
+                disabled={Boolean(audiobookshelfLibraryField.fromEnv)}
+              />
+            </FieldWrapper>
+          )}
+
+          {effectiveAudiobooksOutputMode === 'audiobookshelf' && canOverrideAudiobookshelfFolder && (
+            <FieldWrapper
+              field={audiobookshelfFolderField}
+              resetAction={
+                isOverridden('AUDIOBOOKSHELF_FOLDER_ID')
+                  ? {
+                      disabled: Boolean(audiobookshelfFolderField.fromEnv),
+                      onClick: () => resetKeys(['AUDIOBOOKSHELF_FOLDER_ID']),
+                    }
+                  : undefined
+              }
+            >
+              <SelectField
+                field={audiobookshelfFolderField}
+                value={absFolderValue}
+                onChange={(value) => setUserSettings((prev) => ({ ...prev, AUDIOBOOKSHELF_FOLDER_ID: value }))}
+                disabled={Boolean(audiobookshelfFolderField.fromEnv)}
+                filterValue={absLibraryValue || undefined}
+              />
+            </FieldWrapper>
+          )}
         </>
       )}
     </div>

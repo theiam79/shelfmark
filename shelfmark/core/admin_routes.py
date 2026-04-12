@@ -12,6 +12,10 @@ from typing import TYPE_CHECKING, Any
 from flask import Flask, Response, g, jsonify, request, session
 from werkzeug.security import generate_password_hash
 
+from shelfmark.config.audiobookshelf_settings import (
+    get_audiobookshelf_folder_options,
+    get_audiobookshelf_library_options,
+)
 from shelfmark.config.booklore_settings import (
     get_booklore_library_options,
     get_booklore_path_options,
@@ -44,6 +48,8 @@ MIN_PASSWORD_LENGTH = 4
 _CONFIG_REFRESH_ERRORS = (ImportError, OSError, RuntimeError, TypeError, ValueError)
 
 __all__ = [
+    "get_audiobookshelf_folder_options",
+    "get_audiobookshelf_library_options",
     "get_booklore_library_options",
     "get_booklore_path_options",
     "register_admin_routes",

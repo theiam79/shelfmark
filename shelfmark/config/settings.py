@@ -5,6 +5,11 @@ from pathlib import Path
 from typing import Any
 
 from shelfmark.config import env
+from shelfmark.config.audiobookshelf_settings import (
+    check_audiobookshelf_connection,
+    get_audiobookshelf_folder_options,
+    get_audiobookshelf_library_options,
+)
 from shelfmark.config.booklore_settings import (
     check_booklore_connection,
     get_booklore_library_options,
@@ -1172,12 +1177,33 @@ def download_settings() -> list[SettingsField]:
             description="Configure where audiobooks are saved.",
             universal_only=True,
         ),
+        SelectField(
+            key="AUDIOBOOKS_OUTPUT_MODE",
+            label="Output Mode",
+            description="Choose where completed audiobook files are sent.",
+            options=[
+                {
+                    "value": "folder",
+                    "label": "Folder",
+                    "description": "Save files to the destination folder",
+                },
+                {
+                    "value": "audiobookshelf",
+                    "label": "Audiobookshelf (API)",
+                    "description": "Upload files directly to Audiobookshelf",
+                },
+            ],
+            default="folder",
+            user_overridable=True,
+            universal_only=True,
+        ),
         TextField(
             key="DESTINATION_AUDIOBOOK",
             label="Destination",
             description="Directory where downloaded audiobook files are saved. Leave empty to use the Books destination.",
             user_overridable=True,
             universal_only=True,
+            show_when={"field": "AUDIOBOOKS_OUTPUT_MODE", "value": "folder"},
         ),
         SelectField(
             key="FILE_ORGANIZATION_AUDIOBOOK",
@@ -1202,6 +1228,7 @@ def download_settings() -> list[SettingsField]:
             ],
             default="rename",
             universal_only=True,
+            show_when={"field": "AUDIOBOOKS_OUTPUT_MODE", "value": "folder"},
         ),
         # Rename mode template - filename only
         TextField(
@@ -1210,7 +1237,10 @@ def download_settings() -> list[SettingsField]:
             description="Variables: {Author}, {Title}, {Year}, {User}, {OriginalName} (source filename without extension), {Series}, {SeriesPosition}, {Subtitle}, {PartNumber}. Use arbitrary prefix/suffix: {Vol. SeriesPosition - } outputs 'Vol. 2 - ' when set, nothing when empty. Rename templates are filename-only (no '/' or '\\'); use Organize for folders. Applies to single-file downloads.",
             default="{Author} - {Title}",
             placeholder="{Author} - {Title}{ - Part }{PartNumber}",
-            show_when={"field": "FILE_ORGANIZATION_AUDIOBOOK", "value": "rename"},
+            show_when=[
+                {"field": "AUDIOBOOKS_OUTPUT_MODE", "value": "folder"},
+                {"field": "FILE_ORGANIZATION_AUDIOBOOK", "value": "rename"},
+            ],
             universal_only=True,
         ),
         # Organize mode template - folders allowed
@@ -1220,7 +1250,10 @@ def download_settings() -> list[SettingsField]:
             description="Use / to create folders. Variables: {Author}, {Title}, {Year}, {User}, {OriginalName} (source filename without extension), {Series}, {SeriesPosition}, {Subtitle}, {PartNumber}. Use arbitrary prefix/suffix: {Vol. SeriesPosition - } outputs 'Vol. 2 - ' when set, nothing when empty.",
             default="{Author}/{Title}",
             placeholder="{Author}/{Series/}{Title}{ - Part }{PartNumber}",
-            show_when={"field": "FILE_ORGANIZATION_AUDIOBOOK", "value": "organize"},
+            show_when=[
+                {"field": "AUDIOBOOKS_OUTPUT_MODE", "value": "folder"},
+                {"field": "FILE_ORGANIZATION_AUDIOBOOK", "value": "organize"},
+            ],
             universal_only=True,
         ),
         CheckboxField(
@@ -1229,6 +1262,61 @@ def download_settings() -> list[SettingsField]:
             description="Create hardlinks instead of copying. Preserves seeding but archives won't be extracted. Don't use if destination is a library ingest folder.",
             default=True,
             universal_only=True,
+            show_when={"field": "AUDIOBOOKS_OUTPUT_MODE", "value": "folder"},
+        ),
+        # === AUDIOBOOKSHELF SETTINGS ===
+        HeadingField(
+            key="audiobookshelf_heading",
+            title="Audiobookshelf",
+            description="Upload audiobooks directly to Audiobookshelf via API.",
+            show_when={"field": "AUDIOBOOKS_OUTPUT_MODE", "value": "audiobookshelf"},
+            universal_only=True,
+        ),
+        TextField(
+            key="AUDIOBOOKSHELF_HOST",
+            label="Audiobookshelf URL",
+            description="Base URL of your Audiobookshelf instance",
+            placeholder="http://audiobookshelf:13378",
+            required=True,
+            show_when={"field": "AUDIOBOOKS_OUTPUT_MODE", "value": "audiobookshelf"},
+            universal_only=True,
+        ),
+        PasswordField(
+            key="AUDIOBOOKSHELF_API_TOKEN",
+            label="API Token",
+            description="API token from your Audiobookshelf user settings",
+            required=True,
+            show_when={"field": "AUDIOBOOKS_OUTPUT_MODE", "value": "audiobookshelf"},
+            universal_only=True,
+        ),
+        SelectField(
+            key="AUDIOBOOKSHELF_LIBRARY_ID",
+            label="Library",
+            description="Audiobookshelf library to upload into.",
+            options=get_audiobookshelf_library_options,
+            required=True,
+            user_overridable=True,
+            show_when={"field": "AUDIOBOOKS_OUTPUT_MODE", "value": "audiobookshelf"},
+            universal_only=True,
+        ),
+        SelectField(
+            key="AUDIOBOOKSHELF_FOLDER_ID",
+            label="Folder",
+            description="Audiobookshelf library folder for uploads.",
+            options=get_audiobookshelf_folder_options,
+            required=True,
+            filter_by_field="AUDIOBOOKSHELF_LIBRARY_ID",
+            user_overridable=True,
+            show_when={"field": "AUDIOBOOKS_OUTPUT_MODE", "value": "audiobookshelf"},
+            universal_only=True,
+        ),
+        ActionButton(
+            key="test_audiobookshelf",
+            label="Test Connection",
+            description="Verify your Audiobookshelf configuration",
+            style="primary",
+            callback=check_audiobookshelf_connection,
+            show_when={"field": "AUDIOBOOKS_OUTPUT_MODE", "value": "audiobookshelf"},
         ),
         # === OPTIONS SECTION ===
         HeadingField(

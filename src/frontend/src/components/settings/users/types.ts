@@ -5,6 +5,9 @@ export interface PerUserSettings {
   BOOKS_OUTPUT_MODE?: string;
   DESTINATION?: string;
   DESTINATION_AUDIOBOOK?: string;
+  AUDIOBOOKS_OUTPUT_MODE?: string;
+  AUDIOBOOKSHELF_LIBRARY_ID?: string;
+  AUDIOBOOKSHELF_FOLDER_ID?: string;
   BOOKLORE_LIBRARY_ID?: string;
   BOOKLORE_PATH_ID?: string;
   EMAIL_RECIPIENT?: string;

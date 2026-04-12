@@ -210,7 +210,19 @@ def queue_release(
         )
         is_audiobook = check_audiobook(content_type)
 
-        output_mode = "folder" if is_audiobook else books_output_mode
+        if is_audiobook:
+            output_mode = (
+                str(
+                    config.get(
+                        "AUDIOBOOKS_OUTPUT_MODE", "folder", user_id=user_id
+                    )
+                    or "folder"
+                )
+                .strip()
+                .lower()
+            )
+        else:
+            output_mode = books_output_mode
         output_args: dict[str, Any] = {}
         retry_resolution_fields = _build_retry_resolution_fields(release_data)
 

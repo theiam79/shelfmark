@@ -1146,7 +1146,10 @@ class TestAdminDeliveryPreferences:
             "BOOKLORE_LIBRARY_ID",
             "BOOKLORE_PATH_ID",
             "EMAIL_RECIPIENT",
+            "AUDIOBOOKS_OUTPUT_MODE",
             "DESTINATION_AUDIOBOOK",
+            "AUDIOBOOKSHELF_LIBRARY_ID",
+            "AUDIOBOOKSHELF_FOLDER_ID",
             "DOWNLOAD_TO_BROWSER_CONTENT_TYPES",
         ]
 

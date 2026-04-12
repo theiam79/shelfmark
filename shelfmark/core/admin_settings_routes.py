@@ -180,6 +180,21 @@ def register_admin_settings_routes(
             }
         )
 
+    @app.route("/api/admin/audiobookshelf-options", methods=["GET"])
+    @require_admin
+    def admin_audiobookshelf_options() -> Response | tuple[Response, int]:
+        from shelfmark.config.audiobookshelf_settings import (
+            get_audiobookshelf_folder_options,
+            get_audiobookshelf_library_options,
+        )
+
+        return jsonify(
+            {
+                "libraries": get_audiobookshelf_library_options(),
+                "folders": get_audiobookshelf_folder_options(),
+            }
+        )
+
     @app.route("/api/admin/users/<int:user_id>/delivery-preferences", methods=["GET"])
     @require_admin
     def admin_get_delivery_preferences(user_id: int) -> Response | tuple[Response, int]:

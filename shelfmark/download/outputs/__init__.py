@@ -55,6 +55,7 @@ def load_output_handlers() -> None:
     if _OUTPUTS_LOADED:
         return
 
+    from . import audiobookshelf as audiobookshelf
     from . import booklore as booklore
     from . import email as email
     from . import folder as folder
@@ -81,7 +82,7 @@ def _derive_output_mode(task: DownloadTask) -> str:
     from shelfmark.core.utils import is_audiobook as check_audiobook
 
     if check_audiobook(getattr(task, "content_type", None)):
-        return "folder"
+        return _normalize_output_mode(config.get("AUDIOBOOKS_OUTPUT_MODE", "folder")) or "folder"
 
     return _normalize_output_mode(config.get("BOOKS_OUTPUT_MODE", "folder")) or "folder"
 
