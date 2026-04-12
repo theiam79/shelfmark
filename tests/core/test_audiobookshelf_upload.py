@@ -1,6 +1,10 @@
 from unittest.mock import MagicMock, patch
 
-from shelfmark.download.outputs.audiobookshelf import AudiobookshelfConfig, audiobookshelf_upload
+from shelfmark.download.outputs.audiobookshelf import (
+    AudiobookshelfConfig,
+    _StreamingMultipart,
+    audiobookshelf_upload,
+)
 
 
 def _abs_config() -> AudiobookshelfConfig:
@@ -25,14 +29,18 @@ def test_audiobookshelf_upload_sends_correct_endpoint_and_headers(tmp_path):
     task.series_name = "The Series"
 
     with patch(
-        "shelfmark.download.outputs.audiobookshelf.requests.post",
-        return_value=response,
-    ) as mock_post:
+        "shelfmark.download.outputs.audiobookshelf.requests.Session"
+    ) as mock_session_cls:
+        mock_session = mock_session_cls.return_value
+        mock_session.send.return_value = response
+        mock_session.prepare_request.side_effect = lambda req: req
+
         audiobookshelf_upload(_abs_config(), [file_path], task)
 
-    assert mock_post.call_count == 1
-    _, kwargs = mock_post.call_args
-    assert kwargs["headers"] == {"Authorization": "Bearer test-token-123"}
+    prepared_req = mock_session.prepare_request.call_args[0][0]
+    assert prepared_req.url == "http://audiobookshelf:13378/api/upload"
+    assert prepared_req.headers["Authorization"] == "Bearer test-token-123"
+    assert "multipart/form-data" in prepared_req.headers["Content-Type"]
 
 
 def test_audiobookshelf_upload_sends_metadata_and_files(tmp_path):
@@ -50,24 +58,33 @@ def test_audiobookshelf_upload_sends_metadata_and_files(tmp_path):
     task.series_name = None
 
     with patch(
-        "shelfmark.download.outputs.audiobookshelf.requests.post",
-        return_value=response,
-    ) as mock_post:
+        "shelfmark.download.outputs.audiobookshelf.requests.Session"
+    ) as mock_session_cls:
+        mock_session = mock_session_cls.return_value
+        mock_session.send.return_value = response
+        mock_session.prepare_request.side_effect = lambda req: req
+
         audiobookshelf_upload(_abs_config(), [file1, file2], task)
 
-    _, kwargs = mock_post.call_args
-    assert kwargs["data"]["title"] == "My Audiobook"
-    assert kwargs["data"]["author"] == "Author Name"
-    assert kwargs["data"]["library"] == "lib_abc"
-    assert kwargs["data"]["folder"] == "fol_xyz"
-    assert "series" not in kwargs["data"]
+    prepared_req = mock_session.prepare_request.call_args[0][0]
+    body = prepared_req.data
+    assert isinstance(body, _StreamingMultipart)
 
-    file_fields = kwargs["files"]
-    assert len(file_fields) == 2
-    assert file_fields[0][0] == "0"
-    assert file_fields[0][1][0] == "chapter1.mp3"
-    assert file_fields[1][0] == "1"
-    assert file_fields[1][1][0] == "chapter2.mp3"
+    # Collect the full body to verify content
+    raw = b"".join(body)
+    assert b'name="title"' in raw
+    assert b"My Audiobook" in raw
+    assert b'name="author"' in raw
+    assert b"Author Name" in raw
+    assert b'name="library"' in raw
+    assert b"lib_abc" in raw
+    assert b'name="folder"' in raw
+    assert b"fol_xyz" in raw
+    assert b"series" not in raw
+    assert b'filename="chapter1.mp3"' in raw
+    assert b'filename="chapter2.mp3"' in raw
+    assert b"audio1" in raw
+    assert b"audio2" in raw
 
 
 def test_audiobookshelf_upload_uses_correct_url(tmp_path):
@@ -83,10 +100,29 @@ def test_audiobookshelf_upload_uses_correct_url(tmp_path):
     task.series_name = None
 
     with patch(
-        "shelfmark.download.outputs.audiobookshelf.requests.post",
-        return_value=response,
-    ) as mock_post:
+        "shelfmark.download.outputs.audiobookshelf.requests.Session"
+    ) as mock_session_cls:
+        mock_session = mock_session_cls.return_value
+        mock_session.send.return_value = response
+        mock_session.prepare_request.side_effect = lambda req: req
+
         audiobookshelf_upload(_abs_config(), [file_path], task)
 
-    args, _ = mock_post.call_args
-    assert args[0] == "http://audiobookshelf:13378/api/upload"
+    prepared_req = mock_session.prepare_request.call_args[0][0]
+    assert prepared_req.url == "http://audiobookshelf:13378/api/upload"
+
+
+def test_streaming_multipart_content_length_matches(tmp_path):
+    file1 = tmp_path / "a.mp3"
+    file1.write_bytes(b"x" * 1000)
+    file2 = tmp_path / "b.mp3"
+    file2.write_bytes(b"y" * 500)
+
+    body = _StreamingMultipart(
+        fields={"title": "Test", "library": "lib1"},
+        files=[("0", file1), ("1", file2)],
+        boundary="testboundary",
+    )
+
+    streamed = b"".join(body)
+    assert len(streamed) == body.content_length

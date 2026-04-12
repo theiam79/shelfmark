@@ -138,6 +138,73 @@ def audiobookshelf_list_libraries(
     return data.get("libraries", [])
 
 
+_MULTIPART_CHUNK_SIZE = 65536
+
+
+class _StreamingMultipart:
+    """Stream a multipart/form-data body without buffering files in memory."""
+
+    def __init__(
+        self,
+        fields: dict[str, str],
+        files: list[tuple[str, Path]],
+        boundary: str,
+    ) -> None:
+        self._boundary = boundary
+        self._fields = fields
+        self._files = files
+
+    @property
+    def content_type(self) -> str:
+        return f"multipart/form-data; boundary={self._boundary}"
+
+    @property
+    def content_length(self) -> int:
+        length = 0
+        for key, value in self._fields.items():
+            length += len(self._field_header(key)) + len(value.encode()) + 2
+        for field_name, file_path in self._files:
+            length += (
+                len(self._file_header(field_name, file_path.name))
+                + file_path.stat().st_size
+                + 2
+            )
+        length += len(f"--{self._boundary}--\r\n".encode())
+        return length
+
+    def _field_header(self, key: str) -> bytes:
+        return (
+            f"--{self._boundary}\r\n"
+            f'Content-Disposition: form-data; name="{key}"\r\n'
+            f"\r\n"
+        ).encode()
+
+    def _file_header(self, field_name: str, filename: str) -> bytes:
+        return (
+            f"--{self._boundary}\r\n"
+            f'Content-Disposition: form-data; name="{field_name}"; '
+            f'filename="{filename}"\r\n'
+            f"Content-Type: application/octet-stream\r\n"
+            f"\r\n"
+        ).encode()
+
+    def __iter__(self) -> Any:
+        for key, value in self._fields.items():
+            yield self._field_header(key)
+            yield value.encode()
+            yield b"\r\n"
+        for field_name, file_path in self._files:
+            yield self._file_header(field_name, file_path.name)
+            with file_path.open("rb") as handle:
+                while True:
+                    chunk = handle.read(_MULTIPART_CHUNK_SIZE)
+                    if not chunk:
+                        break
+                    yield chunk
+            yield b"\r\n"
+        yield f"--{self._boundary}--\r\n".encode()
+
+
 def audiobookshelf_upload(
     abs_config: AudiobookshelfConfig,
     files: list[Path],
@@ -145,7 +212,6 @@ def audiobookshelf_upload(
 ) -> None:
     """Upload audiobook files into Audiobookshelf."""
     url = f"{abs_config.base_url}/api/upload"
-    headers = {"Authorization": f"Bearer {abs_config.api_token}"}
 
     form_data: dict[str, str] = {
         "title": task.title or "",
@@ -157,20 +223,37 @@ def audiobookshelf_upload(
     if task.series_name:
         form_data["series"] = task.series_name
 
-    file_handles = []
-    multipart_files: list[tuple[str, tuple[str, Any]]] = []
-    try:
-        for index, file_path in enumerate(files):
-            handle = file_path.open("rb")
-            file_handles.append(handle)
-            multipart_files.append((str(index), (file_path.name, handle)))
+    total_size = sum(f.stat().st_size for f in files)
+    logger.info(
+        "Uploading %d file(s) (%d MB) to %s",
+        len(files),
+        total_size // (1024 * 1024),
+        url,
+    )
 
-        response = requests.post(
-            url,
-            headers=headers,
-            data=form_data,
-            files=multipart_files,
-            timeout=300,
+    import uuid
+
+    boundary = uuid.uuid4().hex
+    body = _StreamingMultipart(
+        fields=form_data,
+        files=[(str(i), fp) for i, fp in enumerate(files)],
+        boundary=boundary,
+    )
+
+    headers = {
+        "Authorization": f"Bearer {abs_config.api_token}",
+        "Content-Type": body.content_type,
+        "Content-Length": str(body.content_length),
+    }
+
+    response = None
+    try:
+        session = requests.Session()
+        req = requests.Request("POST", url, headers=headers, data=body)
+        prepared = session.prepare_request(req)
+        response = session.send(
+            prepared,
+            timeout=(30, 1800),
             verify=abs_config.verify_tls,
         )
     except requests.exceptions.ConnectionError as exc:
@@ -182,9 +265,6 @@ def audiobookshelf_upload(
     except requests.exceptions.RequestException as exc:
         msg = f"{AUDIOBOOKSHELF_DISPLAY_NAME} upload failed: {exc}"
         raise AudiobookshelfError(msg) from exc
-    finally:
-        for handle in file_handles:
-            handle.close()
 
     if response.status_code in {401, 403}:
         msg = f"{AUDIOBOOKSHELF_DISPLAY_NAME} authentication failed"
