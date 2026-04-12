@@ -71,7 +71,7 @@ def test_audiobookshelf_upload_sends_metadata_and_files(tmp_path):
     assert isinstance(body, _StreamingMultipart)
 
     # Collect the full body to verify content
-    raw = b"".join(body)
+    raw = body.read()
     assert b'name="title"' in raw
     assert b"My Audiobook" in raw
     assert b'name="author"' in raw
@@ -124,5 +124,5 @@ def test_streaming_multipart_content_length_matches(tmp_path):
         boundary="testboundary",
     )
 
-    streamed = b"".join(body)
+    streamed = body.read()
     assert len(streamed) == body.content_length

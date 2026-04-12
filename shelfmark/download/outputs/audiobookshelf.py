@@ -142,7 +142,13 @@ _MULTIPART_CHUNK_SIZE = 65536
 
 
 class _StreamingMultipart:
-    """Stream a multipart/form-data body without buffering files in memory."""
+    """Stream a multipart/form-data body without buffering files in memory.
+
+    Implements a ``read()`` interface so that ``requests`` sends the body
+    with a ``Content-Length`` header instead of ``Transfer-Encoding: chunked``.
+    The ``express-fileupload`` middleware used by Audiobookshelf requires
+    ``Content-Length`` to parse the multipart payload.
+    """
 
     def __init__(
         self,
@@ -153,6 +159,9 @@ class _StreamingMultipart:
         self._boundary = boundary
         self._fields = fields
         self._files = files
+        self._length = self._compute_length()
+        self._gen = self._parts()
+        self._buf = b""
 
     @property
     def content_type(self) -> str:
@@ -160,6 +169,12 @@ class _StreamingMultipart:
 
     @property
     def content_length(self) -> int:
+        return self._length
+
+    def __len__(self) -> int:
+        return self._length
+
+    def _compute_length(self) -> int:
         length = 0
         for key, value in self._fields.items():
             length += len(self._field_header(key)) + len(value.encode()) + 2
@@ -188,7 +203,7 @@ class _StreamingMultipart:
             f"\r\n"
         ).encode()
 
-    def __iter__(self) -> Any:
+    def _parts(self) -> Any:
         for key, value in self._fields.items():
             yield self._field_header(key)
             yield value.encode()
@@ -203,6 +218,21 @@ class _StreamingMultipart:
                     yield chunk
             yield b"\r\n"
         yield f"--{self._boundary}--\r\n".encode()
+
+    def read(self, size: int = -1) -> bytes:
+        """Read up to *size* bytes, streaming file data from disk."""
+        if size is None or size < 0:
+            return self._buf + b"".join(self._gen)
+
+        while len(self._buf) < size:
+            try:
+                self._buf += next(self._gen)
+            except StopIteration:
+                break
+
+        result = self._buf[:size]
+        self._buf = self._buf[size:]
+        return result
 
 
 def audiobookshelf_upload(
