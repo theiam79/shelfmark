@@ -1230,6 +1230,32 @@ def download_settings() -> list[SettingsField]:
             default=True,
             universal_only=True,
         ),
+        # === AUDIOBOOKSHELF SCAN ===
+        HeadingField(
+            key="audiobookshelf_heading",
+            title="Audiobookshelf",
+            description="Trigger an Audiobookshelf library scan after audiobook downloads complete. Requires the audiobook destination to be a folder within your Audiobookshelf library.",
+            universal_only=True,
+        ),
+        TextField(
+            key="AUDIOBOOKSHELF_HOST",
+            label="Audiobookshelf URL",
+            description="Base URL of your Audiobookshelf instance.",
+            placeholder="http://audiobookshelf:13378",
+            universal_only=True,
+        ),
+        PasswordField(
+            key="AUDIOBOOKSHELF_API_TOKEN",
+            label="API Token",
+            description="API token from your Audiobookshelf user settings.",
+            universal_only=True,
+        ),
+        TextField(
+            key="AUDIOBOOKSHELF_LIBRARY_ID",
+            label="Library ID",
+            description="ID of the Audiobookshelf library to scan. Found in the URL when viewing the library (e.g. lib_abc123).",
+            universal_only=True,
+        ),
         # === OPTIONS SECTION ===
         HeadingField(
             key="options_heading",

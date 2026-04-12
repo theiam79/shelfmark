@@ -259,7 +259,40 @@ def process_folder_output(
         prepared.cleanup_paths,
     )
 
+    if check_audiobook(task.content_type):
+        _trigger_audiobookshelf_scan(task)
+
     message = "Complete" if len(final_paths) == 1 else f"Complete ({len(final_paths)} files)"
     status_callback("complete", message)
 
     return str(final_paths[0])
+
+
+def _trigger_audiobookshelf_scan(task: DownloadTask) -> None:
+    """Trigger an Audiobookshelf library scan if configured."""
+    import requests
+
+    host = str(core_config.config.get("AUDIOBOOKSHELF_HOST", "") or "").strip().rstrip("/")
+    token = str(core_config.config.get("AUDIOBOOKSHELF_API_TOKEN", "") or "").strip()
+    library_id = str(core_config.config.get("AUDIOBOOKSHELF_LIBRARY_ID", "") or "").strip()
+
+    if not host or not token or not library_id:
+        return
+
+    url = f"{host}/api/libraries/{library_id}/scan"
+    headers = {"Authorization": f"Bearer {token}"}
+
+    try:
+        response = requests.post(url, headers=headers, timeout=30)
+        if response.status_code == 200:
+            logger.info("Task %s: triggered Audiobookshelf library scan", task.task_id)
+        elif response.status_code in {401, 403}:
+            logger.warning("Task %s: Audiobookshelf scan auth failed", task.task_id)
+        else:
+            logger.warning(
+                "Task %s: Audiobookshelf scan returned %d",
+                task.task_id,
+                response.status_code,
+            )
+    except requests.exceptions.RequestException as exc:
+        logger.warning("Task %s: Audiobookshelf scan failed: %s", task.task_id, exc)
