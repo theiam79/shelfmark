@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -260,7 +261,7 @@ def process_folder_output(
     )
 
     if check_audiobook(task.content_type):
-        _trigger_audiobookshelf_scan(task)
+        _schedule_audiobookshelf_scan(task)
 
     message = "Complete" if len(final_paths) == 1 else f"Complete ({len(final_paths)} files)"
     status_callback("complete", message)
@@ -268,9 +269,22 @@ def process_folder_output(
     return str(final_paths[0])
 
 
-def _trigger_audiobookshelf_scan(task: DownloadTask) -> None:
-    """Trigger an Audiobookshelf library scan if configured."""
-    import requests
+# ---------------------------------------------------------------------------
+# Debounced Audiobookshelf library scan
+# ---------------------------------------------------------------------------
+
+_ABS_SCAN_DEBOUNCE_SECONDS = 60
+_abs_scan_lock = threading.Lock()
+_abs_scan_timer: threading.Timer | None = None
+
+
+def _schedule_audiobookshelf_scan(task: DownloadTask) -> None:
+    """Schedule a debounced Audiobookshelf library scan.
+
+    Each call resets the timer so that a single scan fires after 60 seconds
+    of no new audiobook completions, batching rapid back-to-back downloads.
+    """
+    global _abs_scan_timer
 
     host = str(core_config.config.get("AUDIOBOOKSHELF_HOST", "") or "").strip().rstrip("/")
     token = str(core_config.config.get("AUDIOBOOKSHELF_API_TOKEN", "") or "").strip()
@@ -279,20 +293,47 @@ def _trigger_audiobookshelf_scan(task: DownloadTask) -> None:
     if not host or not token or not library_id:
         return
 
+    with _abs_scan_lock:
+        if _abs_scan_timer is not None:
+            _abs_scan_timer.cancel()
+            logger.debug(
+                "Task %s: reset Audiobookshelf scan timer", task.task_id
+            )
+
+        _abs_scan_timer = threading.Timer(
+            _ABS_SCAN_DEBOUNCE_SECONDS,
+            _fire_audiobookshelf_scan,
+            args=(host, token, library_id),
+        )
+        _abs_scan_timer.daemon = True
+        _abs_scan_timer.start()
+        logger.info(
+            "Task %s: Audiobookshelf scan scheduled in %ds",
+            task.task_id,
+            _ABS_SCAN_DEBOUNCE_SECONDS,
+        )
+
+
+def _fire_audiobookshelf_scan(host: str, token: str, library_id: str) -> None:
+    """Execute the Audiobookshelf library scan request."""
+    global _abs_scan_timer
+    import requests
+
+    with _abs_scan_lock:
+        _abs_scan_timer = None
+
     url = f"{host}/api/libraries/{library_id}/scan"
     headers = {"Authorization": f"Bearer {token}"}
 
     try:
         response = requests.post(url, headers=headers, timeout=30)
         if response.status_code == 200:
-            logger.info("Task %s: triggered Audiobookshelf library scan", task.task_id)
+            logger.info("Audiobookshelf library scan triggered")
         elif response.status_code in {401, 403}:
-            logger.warning("Task %s: Audiobookshelf scan auth failed", task.task_id)
+            logger.warning("Audiobookshelf scan auth failed")
         else:
             logger.warning(
-                "Task %s: Audiobookshelf scan returned %d",
-                task.task_id,
-                response.status_code,
+                "Audiobookshelf scan returned %d", response.status_code
             )
     except requests.exceptions.RequestException as exc:
-        logger.warning("Task %s: Audiobookshelf scan failed: %s", task.task_id, exc)
+        logger.warning("Audiobookshelf scan failed: %s", exc)
