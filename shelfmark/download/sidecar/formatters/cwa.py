@@ -75,7 +75,10 @@ def build_cwa_manifest(meta: SidecarMetadata) -> dict[str, Any] | None:
     if meta.source_url:
         provenance["release_url"] = meta.source_url
 
-    if not identifiers and not provenance:
+    # Release source and URL are always known, so they cannot be what makes a
+    # sidecar worth writing: without a real identifier or a provider record,
+    # the file would carry nothing the filename does not already say.
+    if not identifiers:
         return None
 
     manifest: dict[str, Any] = {"version": SCHEMA_VERSION}

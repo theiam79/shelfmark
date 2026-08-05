@@ -112,7 +112,20 @@ def format_audiobookshelf(meta: SidecarMetadata) -> list[SidecarOutput]:
         )
         return []
 
+    target = item_dir / METADATA_FILENAME
+    if target.exists():
+        # Audiobookshelf writes this same file itself when "Store metadata with
+        # item" is enabled, and it is the authoritative copy of whatever the
+        # user has curated in the UI. Replacing it would silently revert their
+        # edits, so an existing file is always left alone.
+        logger.info(
+            "Leaving existing %s alone for %r: it may be owned by Audiobookshelf",
+            target,
+            meta.title,
+        )
+        return []
+
     payload = build_audiobookshelf_metadata(meta)
     content = json.dumps(payload, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
 
-    return [SidecarOutput(path=item_dir / METADATA_FILENAME, content=content.encode("utf-8"))]
+    return [SidecarOutput(path=target, content=content.encode("utf-8"))]

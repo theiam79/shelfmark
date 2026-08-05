@@ -503,6 +503,16 @@ export type DownloadReleasePayload = {
   language?: string; // Release language code, for the {Language} naming variable
   search_author?: string;
   search_mode?: 'direct' | 'universal';
+  // Metadata provenance for sidecar export. Sent only when a metadata provider
+  // actually supplied the value, so sidecars never claim an unknown identifier.
+  metadata_provider?: string;
+  metadata_provider_id?: string;
+  metadata_source_url?: string;
+  isbn_10?: string;
+  isbn_13?: string;
+  publisher?: string;
+  description?: string;
+  authors?: string[];
 };
 
 export const downloadRelease = async (

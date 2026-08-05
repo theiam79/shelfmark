@@ -47,6 +47,25 @@ def _clean_list(values: object) -> list[str]:
     return cleaned
 
 
+def _resolve(path: Path) -> Path:
+    """Resolve a path for comparison, tolerating paths that do not exist."""
+    try:
+        return path.resolve()
+    except OSError:
+        return path
+
+
+def _content_suffixes(content_type: str | None) -> set[str]:
+    """Return the file extensions that count as deliverable content."""
+    from shelfmark.download.postprocess.scan import get_supported_formats
+
+    try:
+        formats = get_supported_formats(content_type)
+    except AttributeError, KeyError, TypeError, ValueError:
+        formats = []
+    return {str(fmt).lower().lstrip(".") for fmt in formats if fmt}
+
+
 def _clean_identifiers(values: object) -> dict[str, str]:
     """Return only identifiers that carry a genuine, non-empty value."""
     if not isinstance(values, dict):
@@ -130,16 +149,57 @@ class SidecarMetadata:
     def _is_dedicated_item_dir(self, candidate: Path) -> bool:
         """Check that a directory belongs to this item alone.
 
-        The library root is shared by every book, so writing an item-scoped
-        sidecar there would describe the whole library and be overwritten by
-        the next download. Anything at or above the destination is rejected,
-        including the common ancestor of files spread across sibling folders.
+        Two ways a directory can be shared, both of which must be rejected
+        because an item-scoped sidecar written there would describe unrelated
+        books and be replaced by the next download:
+
+        1. The library root itself, which holds every book.
+        2. An author or series folder. The default organize template
+           (`{Author}/{Title} ({Year})`) puts the title in the *filename*, so
+           delivered files land directly in a folder shared with every other
+           book by that author.
+
+        The second case cannot be detected from the path alone, so the folder
+        is inspected: if it holds content files that were not part of this
+        delivery, it belongs to more than this book.
         """
         if self.destination is None:
             return True
-        if candidate == self.destination:
+
+        # Compare resolved paths: delivered paths come back resolved from the
+        # transfer layer, while `destination` is the raw configured path, so a
+        # symlinked library would otherwise never look like a parent.
+        candidate_resolved = _resolve(candidate)
+        destination_resolved = _resolve(self.destination)
+        if candidate_resolved == destination_resolved:
             return False
-        return candidate.is_relative_to(self.destination)
+        if not candidate_resolved.is_relative_to(destination_resolved):
+            return False
+
+        return not self._holds_foreign_content(candidate)
+
+    def _holds_foreign_content(self, candidate: Path) -> bool:
+        """Check whether a directory holds content files from another item."""
+        delivered = {_resolve(path) for path in self.delivered_paths}
+        content_suffixes = _content_suffixes(self.content_type)
+
+        try:
+            entries = list(candidate.iterdir())
+        except OSError:
+            # Unreadable directory: assume shared rather than risk a bad write.
+            return True
+
+        for entry in entries:
+            try:
+                if entry.is_dir():
+                    continue
+            except OSError:
+                continue
+            if entry.suffix.lower().lstrip(".") not in content_suffixes:
+                continue
+            if _resolve(entry) not in delivered:
+                return True
+        return False
 
 
 def build_sidecar_metadata(

@@ -1101,6 +1101,20 @@ function App() {
         // From the release, never the book: book.language is the provider's
         // canonical edition, which would mislabel a translated release.
         language: release.language ?? undefined,
+        // Metadata provenance for sidecar export. Manual entries have no
+        // provider behind them, so nothing is claimed for them.
+        ...(isManual
+          ? {}
+          : {
+              metadata_provider: book.provider,
+              metadata_provider_id: book.provider_id,
+              metadata_source_url: book.source_url,
+              isbn_10: book.isbn_10,
+              isbn_13: book.isbn_13,
+              publisher: book.publisher,
+              description: book.description,
+              authors: book.authors,
+            }),
       };
     },
     [],

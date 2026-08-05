@@ -224,6 +224,13 @@ def atomic_write(dest_path: Path, data: bytes, max_attempts: int = 100) -> Path:
     raise RuntimeError(msg)
 
 
+def _current_umask() -> int:
+    """Read the process umask without leaving it changed."""
+    mask = os.umask(0)
+    os.umask(mask)
+    return mask
+
+
 def atomic_replace_write(dest_path: Path, data: bytes) -> Path:
     """Write data to a file, replacing any existing file at that path.
 
@@ -249,10 +256,13 @@ def atomic_replace_write(dest_path: Path, data: bytes) -> Path:
 
     temp_path: str | None = None
     try:
+        # Keep the temp component short: it shares the directory's name budget
+        # with the destination, and a long book filename plus the full name as a
+        # prefix overflows NAME_MAX on paths that are otherwise legal.
         with tempfile.NamedTemporaryFile(
             mode="wb",
             dir=str(parent),
-            prefix=f".{dest_path.name}.",
+            prefix=".sidecar-",
             suffix=".tmp",
             delete=False,
         ) as handle:
@@ -260,6 +270,11 @@ def atomic_replace_write(dest_path: Path, data: bytes) -> Path:
             handle.write(data)
             handle.flush()
             os.fsync(handle.fileno())
+
+        # NamedTemporaryFile creates the file 0600 and os.replace preserves the
+        # mode, which would leave a sidecar unreadable by the very tool it is
+        # written for. Match the 0644-style default used for delivered files.
+        run_blocking_io(os.chmod, temp_path, 0o666 & ~_current_umask())
 
         run_blocking_io(os.replace, temp_path, str(dest_path))
         temp_path = None

@@ -135,24 +135,35 @@ more formats. Each selected format writes its own file.
 | Calibre-Web Automated | `<filename>.cwa.json` | Next to each delivered file |
 
 **Audiobookshelf** reads `metadata.json` from a library item's folder during a
-scan and merges it in as a local metadata source. Because the file describes one
-library item, it is only written when the delivered files live in their own
-folder — that is, when File Organization is set to *Rename and Organize*. With a
-flat destination the sidecar is skipped and a warning is logged, since a
-`metadata.json` at the library root would claim to describe the whole library.
+scan and merges it in as a local metadata source. Because that file describes a
+single library item, it is written only when the delivered files have a folder
+to themselves. Two things follow from that:
+
+- Your path template must create a folder per book. The default organize
+  template, `{Author}/{Title} ({Year})`, puts the title in the *filename*, so
+  books land directly in a shared author folder — use something like
+  `{Author}/{Title}/{Title}` instead. The audiobook default already does this.
+- An existing `metadata.json` is never overwritten. Audiobookshelf writes this
+  same file when its *Store metadata with item* setting is enabled, and that
+  copy reflects whatever you have curated in its UI.
+
+When the delivered files are not in a folder of their own — a flat destination,
+or a folder shared with other books — the sidecar is skipped and a warning is
+logged rather than writing a file that would describe unrelated books.
 
 **Calibre-Web Automated** receives known identifiers using Calibre's identifier
-column names (`isbn`, `asin`, `<provider>-id`) plus release provenance. When no
-identifiers are known for a release, no file is written at all, so a sidecar's
-presence always means it carries real data.
+column names (`isbn`, `asin`, `<provider>-id`) plus release provenance. It is
+written only when at least one real identifier is known, so a sidecar's presence
+always means it carries something the filename does not already say.
 
 ### What Gets Written
 
 Only metadata Shelfmark actually has is emitted. Identifiers such as ISBN and
 ASIN are recorded when the metadata provider supplied them, which happens in
-Universal search mode; they are never guessed from filenames or URLs. Unknown
-fields are omitted from the file rather than written as empty values, so the
-consuming tool falls back to its own metadata sources.
+Universal search mode; they are never guessed from filenames or URLs. Manually
+entered releases have no provider behind them, so nothing is claimed for them.
+Unknown fields are omitted from the file rather than written as empty values, so
+the consuming tool falls back to its own metadata sources.
 
 Sidecars are written only once the final delivered file path is known, are
 replaced in place when a book is redelivered, and a sidecar failure never fails
