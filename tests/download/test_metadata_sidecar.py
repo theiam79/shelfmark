@@ -91,6 +91,54 @@ def test_item_dir_is_none_for_flat_delivery(tmp_path):
     assert meta.item_dir is None
 
 
+def test_item_dir_never_resolves_to_the_library_root(tmp_path):
+    """Files split across sibling folders must not collapse onto the library root."""
+    destination = tmp_path / "library"
+    first = destination / "Author A" / "Book One.epub"
+    second = destination / "Author B" / "Book Two.epub"
+    for path in (first, second):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("book")
+
+    meta = build_sidecar_metadata(
+        make_task(), delivered_paths=[first, second], destination=destination
+    )
+
+    # Their common ancestor is the library root, which belongs to every book.
+    assert meta.item_dir is None
+    assert format_audiobookshelf(meta) == []
+    assert not (destination / "metadata.json").exists()
+
+
+def test_item_dir_allows_common_ancestor_below_destination(tmp_path):
+    """An audiobook split into per-disc subfolders still has its own item folder."""
+    destination = tmp_path / "library"
+    item_dir = destination / "Terry Pratchett" / "Mort (1987)"
+    first = item_dir / "Disc 1" / "part1.mp3"
+    second = item_dir / "Disc 2" / "part2.mp3"
+    for path in (first, second):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("audio")
+
+    meta = build_sidecar_metadata(
+        make_task(), delivered_paths=[first, second], destination=destination
+    )
+
+    assert meta.item_dir == item_dir
+
+
+def test_item_dir_rejects_paths_outside_destination(tmp_path):
+    destination = tmp_path / "library"
+    destination.mkdir()
+    outside = tmp_path / "elsewhere" / "Book.epub"
+    outside.parent.mkdir(parents=True)
+    outside.write_text("book")
+
+    meta = build_sidecar_metadata(make_task(), delivered_paths=[outside], destination=destination)
+
+    assert meta.item_dir is None
+
+
 def test_item_dir_resolves_for_organized_delivery(tmp_path):
     destination, paths = deliver(tmp_path, count=3)
     meta = build_sidecar_metadata(make_task(), delivered_paths=paths, destination=destination)

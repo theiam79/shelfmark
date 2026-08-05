@@ -114,20 +114,32 @@ class SidecarMetadata:
             return None
 
         parents = {path.parent for path in self.delivered_paths}
-        if len(parents) != 1:
-            # Files were split across directories; use their common ancestor
-            # only if there is a single unambiguous one.
+        if len(parents) == 1:
+            candidate = parents.pop()
+        else:
+            # Files were split across directories (for example an audiobook with
+            # per-disc subfolders); fall back to their common ancestor.
             try:
-                common = Path(os.path.commonpath([str(p.parent) for p in self.delivered_paths]))
+                candidate = Path(os.path.commonpath([str(parent) for parent in parents]))
             except ValueError:
+                # Different drives on Windows: no common ancestor exists.
                 return None
-            return common
 
-        item_dir = parents.pop()
-        if self.destination is not None and item_dir == self.destination:
-            # Flat delivery straight into the library root is not an item folder.
-            return None
-        return item_dir
+        return candidate if self._is_dedicated_item_dir(candidate) else None
+
+    def _is_dedicated_item_dir(self, candidate: Path) -> bool:
+        """Check that a directory belongs to this item alone.
+
+        The library root is shared by every book, so writing an item-scoped
+        sidecar there would describe the whole library and be overwritten by
+        the next download. Anything at or above the destination is rejected,
+        including the common ancestor of files spread across sibling folders.
+        """
+        if self.destination is None:
+            return True
+        if candidate == self.destination:
+            return False
+        return candidate.is_relative_to(self.destination)
 
 
 def build_sidecar_metadata(
