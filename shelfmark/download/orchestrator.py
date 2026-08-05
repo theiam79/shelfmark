@@ -159,6 +159,89 @@ def _config_float(value: object, default: float) -> float:
     return default
 
 
+_IDENTIFIER_KEYS = (
+    "isbn",
+    "isbn_10",
+    "isbn_13",
+    "asin",
+    "goodreads",
+    "google",
+    "openlibrary",
+)
+
+
+def _normalize_str_list(value: Any) -> list[str]:
+    """Normalize a release field into a clean list of strings."""
+    if isinstance(value, str):
+        value = [value]
+    if not isinstance(value, list | tuple):
+        return []
+
+    cleaned: list[str] = []
+    for entry in value:
+        text = normalize_optional_text(entry)
+        if text and text not in cleaned:
+            cleaned.append(text)
+    return cleaned
+
+
+def _restore_identifiers(value: Any) -> dict[str, str]:
+    """Restore the identifier mapping from a persisted retry payload."""
+    if not isinstance(value, dict):
+        return {}
+
+    identifiers: dict[str, str] = {}
+    for key, raw in value.items():
+        key_text = normalize_optional_text(key)
+        value_text = normalize_optional_text(raw)
+        if key_text and value_text:
+            identifiers[key_text.lower()] = value_text
+    return identifiers
+
+
+def _build_metadata_export_fields(release_data: dict[str, Any]) -> dict[str, Any]:
+    """Capture provider metadata and identifiers for sidecar export.
+
+    Only values the caller genuinely supplied are kept. Absent fields stay
+    absent rather than being inferred, so a sidecar never claims an identifier
+    that was never known.
+    """
+    extra = release_data.get("extra")
+    if not isinstance(extra, dict):
+        extra = {}
+
+    def _pick(key: str) -> str | None:
+        return normalize_optional_text(release_data.get(key) or extra.get(key))
+
+    identifiers: dict[str, str] = {}
+    raw_identifiers = release_data.get("identifiers") or extra.get("identifiers")
+    if isinstance(raw_identifiers, dict):
+        for key, value in raw_identifiers.items():
+            key_text = normalize_optional_text(key)
+            value_text = normalize_optional_text(value)
+            if key_text and value_text:
+                identifiers[key_text.lower()] = value_text
+
+    # Top-level identifier fields (as the frontend sends them) win over any
+    # duplicate inside an `identifiers` mapping.
+    for key in _IDENTIFIER_KEYS:
+        value = _pick(key)
+        if value:
+            identifiers[key] = value
+
+    return {
+        "metadata_provider": _pick("metadata_provider") or _pick("provider"),
+        "metadata_provider_id": _pick("metadata_provider_id") or _pick("provider_id"),
+        "metadata_source_url": _pick("metadata_source_url"),
+        "identifiers": identifiers,
+        "authors": _normalize_str_list(release_data.get("authors") or extra.get("authors")),
+        "narrators": _normalize_str_list(release_data.get("narrators") or extra.get("narrators")),
+        "genres": _normalize_str_list(release_data.get("genres") or extra.get("genres")),
+        "publisher": _pick("publisher"),
+        "description": _pick("description"),
+    }
+
+
 def _build_retry_resolution_fields(
     release_data: dict[str, Any],
 ) -> dict[str, Any]:
@@ -263,6 +346,7 @@ def queue_release(
         output_mode = "folder" if is_audiobook else books_output_mode
         output_args: dict[str, Any] = {}
         retry_resolution_fields = _build_retry_resolution_fields(release_data)
+        metadata_export_fields = _build_metadata_export_fields(release_data)
 
         if output_mode == "email" and not is_audiobook:
             email_to, email_error = _resolve_email_destination(user_id=user_id)
@@ -294,6 +378,7 @@ def queue_release(
             user_id=user_id,
             username=username,
             request_id=request_id,
+            **metadata_export_fields,
             **retry_resolution_fields,
         )
 
@@ -407,6 +492,10 @@ def serialize_task_for_retry(task: DownloadTask) -> dict[str, Any]:
 
     raw_output_args = getattr(task, "output_args", None)
     raw_retry_source_context = getattr(task, "retry_source_context", None)
+    raw_identifiers = getattr(task, "identifiers", None)
+    raw_authors = getattr(task, "authors", None)
+    raw_narrators = getattr(task, "narrators", None)
+    raw_genres = getattr(task, "genres", None)
 
     return {
         "task_id": getattr(task, "task_id", None),
@@ -423,6 +512,15 @@ def serialize_task_for_retry(task: DownloadTask) -> dict[str, Any]:
         "series_position": getattr(task, "series_position", None),
         "subtitle": getattr(task, "subtitle", None),
         "language": getattr(task, "language", None),
+        "metadata_provider": getattr(task, "metadata_provider", None),
+        "metadata_provider_id": getattr(task, "metadata_provider_id", None),
+        "metadata_source_url": getattr(task, "metadata_source_url", None),
+        "identifiers": dict(raw_identifiers) if isinstance(raw_identifiers, dict) else {},
+        "authors": list(raw_authors) if isinstance(raw_authors, list) else [],
+        "narrators": list(raw_narrators) if isinstance(raw_narrators, list) else [],
+        "genres": list(raw_genres) if isinstance(raw_genres, list) else [],
+        "publisher": getattr(task, "publisher", None),
+        "description": getattr(task, "description", None),
         "search_mode": search_mode,
         "output_mode": getattr(task, "output_mode", None),
         "output_args": dict(raw_output_args) if isinstance(raw_output_args, dict) else {},
@@ -481,6 +579,15 @@ def _restore_task_from_retry_payload(payload: object) -> DownloadTask | None:
         series_position=_optional_number(payload.get("series_position")),
         subtitle=normalize_optional_text(payload.get("subtitle")),
         language=normalize_optional_text(payload.get("language")),
+        metadata_provider=normalize_optional_text(payload.get("metadata_provider")),
+        metadata_provider_id=normalize_optional_text(payload.get("metadata_provider_id")),
+        metadata_source_url=normalize_optional_text(payload.get("metadata_source_url")),
+        identifiers=_restore_identifiers(payload.get("identifiers")),
+        authors=_normalize_str_list(payload.get("authors")),
+        narrators=_normalize_str_list(payload.get("narrators")),
+        genres=_normalize_str_list(payload.get("genres")),
+        publisher=normalize_optional_text(payload.get("publisher")),
+        description=normalize_optional_text(payload.get("description")),
         search_mode=search_mode,
         output_mode=normalize_optional_text(payload.get("output_mode")),
         output_args=dict(output_args) if isinstance(output_args, dict) else {},

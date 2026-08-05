@@ -918,6 +918,24 @@ def _naming_template_field(
     )
 
 
+def _metadata_sidecar_format_options() -> list[dict[str, str]]:
+    """Build sidecar format options from the formatter registry.
+
+    Registry-driven so a new formatter module shows up in the UI without
+    needing a matching edit here.
+    """
+    from shelfmark.download.sidecar import available_sidecar_formats
+
+    return [
+        {
+            "value": formatter.name,
+            "label": formatter.label,
+            "description": formatter.description,
+        }
+        for formatter in available_sidecar_formats()
+    ]
+
+
 @register_settings("downloads", "Downloads", icon="folder", order=5)
 def download_settings() -> list[SettingsField]:
     """Configure download behavior and file locations."""
@@ -1050,6 +1068,35 @@ def download_settings() -> list[SettingsField]:
                 "field": "BOOKS_OUTPUT_MODE",
                 "value": "folder",
             },
+        ),
+        HeadingField(
+            key="metadata_sidecar_heading",
+            title="Metadata Sidecars",
+            description=(
+                "Write metadata files alongside delivered downloads for other tools to "
+                "import. Sidecars are only written once the final file location is known, "
+                "and only ever contain metadata Shelfmark actually knows."
+            ),
+        ),
+        CheckboxField(
+            key="METADATA_SIDECAR_ENABLED",
+            label="Write Metadata Sidecars",
+            description=(
+                "Emit metadata sidecar files next to completed folder downloads. "
+                "Delivery behavior is unchanged when this is off."
+            ),
+            default=False,
+        ),
+        MultiSelectField(
+            key="METADATA_SIDECAR_FORMATS",
+            label="Sidecar Formats",
+            description=(
+                "Which sidecar formats to write. Each selected format produces its own "
+                "file; formats that need data Shelfmark does not have are skipped."
+            ),
+            options=_metadata_sidecar_format_options(),
+            default=[],
+            show_when={"field": "METADATA_SIDECAR_ENABLED", "value": True},
         ),
         HeadingField(
             key="booklore_heading",

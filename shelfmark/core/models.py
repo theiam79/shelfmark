@@ -115,6 +115,22 @@ class DownloadTask:
         True  # Whether the source can restart without a preserved staged file
     )
 
+    # Metadata provenance and identifiers, used for metadata sidecar export.
+    # Populated only with values a provider genuinely reported; never inferred.
+    metadata_provider: str | None = None  # Provider name (e.g. "hardcover")
+    metadata_provider_id: str | None = None  # Book ID in that provider's system
+    metadata_source_url: str | None = None  # Link to the book on the provider's site
+    identifiers: dict[str, str] = field(
+        default_factory=dict
+    )  # Known identifiers keyed by scheme (isbn_13, asin, ...)
+    authors: list[str] = field(
+        default_factory=list
+    )  # Full author list ("author" is the display string)
+    narrators: list[str] = field(default_factory=list)
+    genres: list[str] = field(default_factory=list)
+    publisher: str | None = None
+    description: str | None = None
+
     # Series info (for library naming templates)
     series_name: str | None = None
     series_position: float | None = None  # Float for novellas (e.g., 1.5)
