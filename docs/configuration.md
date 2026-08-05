@@ -118,6 +118,46 @@ Shelfmark supports three organization modes for the destination:
 
 Configure templates in Settings -> Downloads. Template syntax details are documented separately.
 
+## Metadata Sidecars
+
+Shelfmark can write metadata files alongside completed folder downloads so other
+tools can import richer metadata than a filename carries. Sidecars are disabled
+by default; when disabled, delivery behaves exactly as before.
+
+Enable them in Settings -> Downloads -> Metadata Sidecars, then choose one or
+more formats. Each selected format writes its own file.
+
+### Available Formats
+
+| Format | File written | Where |
+| --- | --- | --- |
+| Audiobookshelf | `metadata.json` | In the book's own folder |
+| Calibre-Web Automated | `<filename>.cwa.json` | Next to each delivered file |
+
+**Audiobookshelf** reads `metadata.json` from a library item's folder during a
+scan and merges it in as a local metadata source. Because the file describes one
+library item, it is only written when the delivered files live in their own
+folder — that is, when File Organization is set to *Rename and Organize*. With a
+flat destination the sidecar is skipped and a warning is logged, since a
+`metadata.json` at the library root would claim to describe the whole library.
+
+**Calibre-Web Automated** receives known identifiers using Calibre's identifier
+column names (`isbn`, `asin`, `<provider>-id`) plus release provenance. When no
+identifiers are known for a release, no file is written at all, so a sidecar's
+presence always means it carries real data.
+
+### What Gets Written
+
+Only metadata Shelfmark actually has is emitted. Identifiers such as ISBN and
+ASIN are recorded when the metadata provider supplied them, which happens in
+Universal search mode; they are never guessed from filenames or URLs. Unknown
+fields are omitted from the file rather than written as empty values, so the
+consuming tool falls back to its own metadata sources.
+
+Sidecars are written only once the final delivered file path is known, are
+replaced in place when a book is redelivered, and a sidecar failure never fails
+a download that is already on disk.
+
 ## Common Mistakes
 
 - "Download failed - file not found": Path mismatch between Shelfmark and the download client. Ensure container paths match or use Remote Path Mappings.

@@ -224,6 +224,55 @@ def atomic_write(dest_path: Path, data: bytes, max_attempts: int = 100) -> Path:
     raise RuntimeError(msg)
 
 
+def atomic_replace_write(dest_path: Path, data: bytes) -> Path:
+    """Write data to a file, replacing any existing file at that path.
+
+    Unlike `atomic_write`, this deliberately overwrites rather than resolving
+    collisions with a counter suffix. Regenerable companion files (metadata
+    sidecars) must stay at a predictable path, otherwise redelivering a book
+    would accumulate `metadata_1.json`, `metadata_2.json`, and so on.
+
+    The temp file is created in the destination directory so the final
+    `os.replace()` is a same-filesystem atomic rename, and is dot-prefixed so
+    directory-watching consumers ignore it before it is published.
+
+    Args:
+        dest_path: Path to write (replaced if it already exists)
+        data: Bytes to write
+
+    Returns:
+        The destination path.
+
+    """
+    parent = dest_path.parent
+    run_blocking_io(parent.mkdir, parents=True, exist_ok=True)
+
+    temp_path: str | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="wb",
+            dir=str(parent),
+            prefix=f".{dest_path.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as handle:
+            temp_path = handle.name
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+
+        run_blocking_io(os.replace, temp_path, str(dest_path))
+        temp_path = None
+    finally:
+        if temp_path is not None:
+            try:
+                run_blocking_io(os.unlink, temp_path)
+            except OSError:
+                logger.debug("Could not clean up temp file: %s", temp_path)
+
+    return dest_path
+
+
 def _is_permission_error(e: Exception) -> bool:
     """Check if exception is a permission error (including NFS/SMB issues)."""
     return isinstance(e, PermissionError) or (isinstance(e, OSError) and e.errno == errno.EPERM)

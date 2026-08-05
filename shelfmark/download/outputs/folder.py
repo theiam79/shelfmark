@@ -9,6 +9,7 @@ import shelfmark.core.config as core_config
 from shelfmark.core.logger import setup_logger
 from shelfmark.core.utils import is_audiobook as check_audiobook
 from shelfmark.download.outputs import StatusCallback, register_output
+from shelfmark.download.sidecar.writer import emit_sidecars
 from shelfmark.download.staging import STAGE_NONE, StageAction
 
 if TYPE_CHECKING:
@@ -226,6 +227,15 @@ def process_folder_output(
             op_counts.get("copy", 0),
             len(final_paths),
         )
+
+    # Metadata sidecars are optional companion files. They are written before
+    # the custom script so a script can consume them, and a failure here never
+    # changes delivery: the book is already at its final location, so there is
+    # nothing a missing sidecar should be allowed to undo.
+    try:
+        emit_sidecars(task, final_paths, destination=plan.destination)
+    except Exception:
+        logger.exception("Task %s: metadata sidecar export failed", task.task_id)
 
     script_context = CustomScriptContext(
         task=task,
