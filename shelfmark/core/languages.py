@@ -56,7 +56,7 @@ def _load() -> tuple[dict[str, str], dict[str, str]]:
 
         try:
             raw = json.loads(LANGUAGE_DATA_PATH.read_text(encoding="utf-8"))
-        except OSError, ValueError:
+        except (OSError, ValueError):
             logger.exception("Failed to load language data from %s", LANGUAGE_DATA_PATH)
             raw = []
 

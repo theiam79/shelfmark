@@ -290,7 +290,7 @@ def register_oidc_routes(app: Flask, user_db: UserDB) -> None:
                 return redirect(
                     _login_error_url(f"OIDC token claim validation failed: {claim_name}")
                 )
-            except KeyError, ValueError:
+            except (KeyError, ValueError):
                 # An IdP serving an empty JWKS document (e.g. an Authentik provider
                 # with no Signing Key selected) surfaces as KeyError('keys') while
                 # importing the key set. Test Connection only validates discovery,
